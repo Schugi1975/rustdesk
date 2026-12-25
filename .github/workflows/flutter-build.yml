@@ -188,6 +188,23 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      - name: Provide unzip
+        shell: bash
+        run: |
+          if ! command -v unzip; then
+            mkdir -p "$RUNNER_TEMP/unzip-ersatz"
+            cat > "$RUNNER_TEMP/unzip-ersatz/unzip" <<'EOF'
+          #!/usr/bin/env bash
+          # Aufruf durch flutter-action: unzip -q -o ARCHIV -d ZIEL
+          set -e
+          [ "$1 $2 $4" = "-q -o -d" ] || { echo "unzip-Ersatz: unbekannter Aufruf: $*" >&2; exit 2; }
+          mkdir -p "$5"
+          exec /c/Windows/System32/tar.exe -xf "$3" -C "$5"
+          EOF
+            chmod +x "$RUNNER_TEMP/unzip-ersatz/unzip"
+            cygpath -w "$RUNNER_TEMP/unzip-ersatz" >> "$GITHUB_PATH"
+          fi
+
       - name: Install flutter
         id: flutter
         # arm64 builds with FLUTTER_WINDOWS_ARM_VERSION (>=3.44); x64 stays on FLUTTER_VERSION.
