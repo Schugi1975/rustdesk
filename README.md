@@ -1,3 +1,7 @@
+> **Geänderte Fassung von [RustDesk](https://github.com/rustdesk/rustdesk) 1.5.5, angepasst von Connectics im Dezember 2026.**
+> Geändert sind Name, Symbole, Server und die Build-Einstellungen. Lizenz unverändert: [AGPL-3.0](LICENCE).
+> Dieser Fork ist kein Angebot der RustDesk-Entwickler.
+
 <p align="center">
   <img src="res/logo-header.svg" alt="RustDesk - Your remote desktop"><br>
   <a href="#raw-steps-to-build">Build</a> •
