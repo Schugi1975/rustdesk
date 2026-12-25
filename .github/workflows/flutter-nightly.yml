@@ -13,4 +13,4 @@ jobs:
     secrets: inherit
     with:
       upload-artifact: true
-      upload-tag: "connectics-1.5.5"
+      upload-tag: "connectics-1.5.5-2"
