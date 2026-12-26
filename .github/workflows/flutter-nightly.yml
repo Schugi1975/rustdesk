@@ -1,7 +1,6 @@
 name: Test Signatur
 on:
-  push:
-    branches: [test-signatur]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
