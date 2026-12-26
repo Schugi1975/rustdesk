@@ -1,0 +1,69 @@
+name: Test Signatur
+on:
+  push:
+    branches: [test-signatur]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vorbereiten
+        run: |
+          brew install create-dmg
+          curl -fsSL -o alt.dmg https://github.com/Schugi1975/rustdesk/releases/download/connectics-1.5.5-2/Connectics-Fernwartung-Mac-Apple.dmg
+          hdiutil attach -nobrowse -mountpoint /tmp/alt alt.dmg
+          cp -R /tmp/alt/Connectics-Fernwartung.app . && hdiutil detach /tmp/alt
+          # Wegwerf-Zertifikat, nur für diesen Lauf
+          cat > z.cnf <<'C'
+          [req]
+          distinguished_name=dn
+          x509_extensions=e
+          prompt=no
+          [dn]
+          CN=Developer ID Application: Test (TEST000000)
+          [e]
+          basicConstraints=critical,CA:false
+          keyUsage=critical,digitalSignature
+          extendedKeyUsage=critical,codeSigning
+          C
+          /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 2 -config z.cnf -keyout k.pem -out c.pem
+          /usr/bin/openssl pkcs12 -export -inkey k.pem -in c.pem -out z.p12 -passout pass:test
+          # Apple-Dienste nachstellen
+          mkdir stub
+          cat > stub/xcrun <<'S'
+          #!/bin/bash
+          echo "xcrun $1 $2" >> "$PROTOKOLL"
+          case "$1 $2" in
+            "notarytool submit") echo "{\"id\":\"abc\",\"status\":\"$ANTWORT\"}" ;;
+            "notarytool log") echo "Protokoll von Apple" ;;
+            "stapler "*) ;;
+            *) exec /usr/bin/xcrun "$@" ;;
+          esac
+          S
+          printf '#!/bin/bash\necho spctl >> "$PROTOKOLL"\n' > stub/spctl
+          chmod +x stub/*
+          security list-keychains -d user > vorher.txt
+      - name: Test
+        run: |
+          export PATH="$PWD/stub:$PATH" PROTOKOLL="$PWD/protokoll.txt"
+          export MACOS_P12_BASE64="$(base64 -i z.p12)" MACOS_P12_PASSWORD=test APPLE_API_KEY_P8=x APPLE_API_KEY_ID=y APPLE_API_ISSUER=z
+          lauf() { bash .github/scripts/signieren-mac.sh Connectics-Fernwartung.app neu.dmg Release.entitlements; }
+          export ANTWORT=Accepted
+          lauf
+          echo "== Schritte"; cat protokoll.txt
+          grep -q "stapler staple" protokoll.txt
+          codesign -dvv Connectics-Fernwartung.app 2>&1 | tee a.txt; grep -q "flags=.*runtime" a.txt; grep -q "Authority=Developer ID Application: Test" a.txt; grep -q "Timestamp=" a.txt
+          codesign --verify --verbose=2 neu.dmg
+          hdiutil attach -nobrowse neu.dmg | tee m.txt; grep -q "/Volumes/Connectics-Fernwartung" m.txt; hdiutil detach /Volumes/Connectics-Fernwartung
+          security list-keychains -d user | diff - vorher.txt
+          echo "== Ablehnung"
+          if ANTWORT=Invalid lauf > b.txt 2>&1; then echo "haette scheitern muessen"; exit 1; fi
+          grep "Protokoll von Apple" b.txt; grep "nicht angenommen" b.txt
+          echo "== Secret fehlt"
+          if APPLE_API_KEY_ID= lauf > d.txt 2>&1; then exit 1; fi
+          grep "APPLE_API_KEY_ID fehlt" d.txt
+          security list-keychains -d user | diff - vorher.txt
+          echo "ALLES BESTANDEN"
